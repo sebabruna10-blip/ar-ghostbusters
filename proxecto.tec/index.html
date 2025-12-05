@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cazafantasmas San Felipe AR</title>
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.2/dist/mindar-image-aframe.prod.js"></script>
+    
+    <style>
+      body { margin: 0; font-family: 'Courier New', Courier, monospace; overflow: hidden; }
+      
+      /* CAPAS DE INTERFAZ (UI) */
+      #ui-layer, #game-over, #leaderboard-screen {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        z-index: 100; pointer-events: none;
+      }
+
+      /* Panel superior (Puntaje y Tiempo) */
+      .hud-panel {
+        position: absolute; top: 20px; width: 100%;
+        display: flex; justify-content: space-around;
+        font-size: 24px; font-weight: bold; color: #FFF;
+        text-shadow: 2px 2px 0 #000;
+      }
+
+      /* Estilo de Botones */
+      .btn {
+        pointer-events: auto;
+        padding: 15px 30px; background: #ff4444; color: white;
+        border: 4px solid white; font-size: 18px; font-weight: bold;
+        cursor: pointer; border-radius: 10px; margin-top: 10px;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        transition: transform 0.1s;
+      }
+      .btn:active { transform: scale(0.95); }
+
+      /* Pantalla de Inicio (Botón central) */
+      #start-screen {
+        pointer-events: auto;
+        display: none; /* Se activa solo al detectar la imagen */
+        position: absolute; top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+      }
+
+      /* Pantalla Game Over y Formulario */
+      #game-over {
+        background: rgba(0,0,0,0.9);
+        display: flex; flex-direction: column;
+        justify-content: center; align-items: center;
+        color: white; pointer-events: auto; display: none;
+      }
+      
+      input {
+        padding: 10px; font-size: 18px; text-align: center;
+        margin: 10px; border-radius: 5px; border: none; width: 200px;
+      }
+
+      /* Tabla de Posiciones */
+      #leaderboard-section {
+        text-align: center; width: 90%; max-width: 400px;
+      }
+      #leaderboard-list {
+        list-style: none; padding: 0; text-align: left; margin-top: 10px;
+        background: rgba(255, 255, 255, 0.1); padding: 15px; border-radius: 10px;
+        max-height: 200px; overflow-y: auto;
+      }
+      #leaderboard-list li {
+        border-bottom: 1px dashed gray; padding: 8px 0;
+        display: flex; justify-content: space-between; font-size: 16px;
+      }
+      
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+
+    <div id="loading" style="position:fixed; top:0; left:0; width:100%; height:100%; background:black; color:white; display:flex; justify-content:center; align-items:center; z-index:999;">
+      Conectando con Firebase...
+    </div>
+
+    <div id="ui-layer">
+      <div class="hud-panel">
+        <div>TIEMPO: <span id="time-display">30</span></div>
+        <div>PUNTOS: <span id="score-display">0</span></div>
+      </div>
+      <div id="start-screen">
+         <button class="btn" id="start-btn">¡INICIAR CACERÍA!</button>
+      </div>
+    </div>
+
+    <div id="game-over">
+      <h1 id="end-title" style="color:gold; margin-bottom: 5px;">FIN DEL JUEGO</h1>
+      <p id="end-msg" style="font-size: 20px;">Tu Puntaje: 0</p>
+      
+      <div id="save-form">
+        <p style="font-size: 14px; margin-bottom: 5px;">Ingresa tu nombre para el ranking:</p>
+        <input type="text" id="player-name" placeholder="Ej: Grupo 7" maxlength="15">
+        <br>
+        <button class="btn" id="save-btn">GUARDAR PUNTAJE</button>
+      </div>
+
+      <div id="leaderboard-section" class="hidden">
+        <h3 style="color: #ff4444; text-shadow: 1px 1px 0 white;">🏆 TOP 5 CAZADORES 🏆</h3>
+        <ul id="leaderboard-list">
+           <li>Cargando...</li>
+        </ul>
+        <button class="btn" onclick="location.reload()" style="background: white; color: black; font-size: 14px;">Jugar Otra Vez</button>
+      </div>
+    </div>
+
+    <a-scene 
+      mindar-image="imageTargetSrc: ./targets.mind; filterMinCF:0.0001; filterBeta: 0.001;" 
+      color-space="sRGB" 
+      renderer="colorManagement: true, physicallyCorrectLights" 
+      vr-mode-ui="enabled: false" 
+      device-orientation-permission-ui="enabled: false">
+
+      <a-camera position="0 0 0" look-controls="enabled: false" cursor="fuse: false; rayOrigin: mouse;" raycaster="far: 10000; objects: .clickable"></a-camera>
+
+      <a-entity mindar-image-target="targetIndex: 0" id="target">
+        <a-entity id="ghost" class="clickable" visible="false" position="0 0 0">
+            <a-cone color="white" height="0.6" radius-bottom="0.3" radius-top="0" opacity="0.9"></a-cone>
+            <a-sphere color="white" radius="0.25" position="0 0.15 0" opacity="0.9">
+                <a-sphere color="black" radius="0.04" position="-0.1 0.05 0.2"></a-sphere>
+                <a-sphere color="black" radius="0.04" position="0.1 0.05 0.2"></a-sphere>
+                <a-ring color="black" radius-inner="0.03" radius-outer="0.05" position="0 -0.05 0.2"></a-ring>
+            </a-sphere>
+            <a-animation attribute="position" to="0 0.1 0" dir="alternate" dur="800" repeat="indefinite"></a-animation>
+        </a-entity>
+      </a-entity>
+    </a-scene>
+
+    <script type="module">
+      // 1. IMPORTAMOS LIBRERIAS DESDE CDN (Para que funcione sin instalar nada)
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
+      import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
+      // (Opcional) Analytics
+      import { getAnalytics } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-analytics.js";
+
+      // 2. TU CONFIGURACIÓN (sanfelipear-4184e)
+      const firebaseConfig = {
+        apiKey: "AIzaSyC0PCsIIyxgs0iW--PFe79zEtl2UsXGirs",
+        authDomain: "sanfelipear-4184e.firebaseapp.com",
+        projectId: "sanfelipear-4184e",
+        storageBucket: "sanfelipear-4184e.firebasestorage.app",
+        messagingSenderId: "806587300898",
+        appId: "1:806587300898:web:fbc8c33b81206bfc459e7b",
+        measurementId: "G-TFE684801X"
+      };
+
+      // 3. INICIALIZAR FIREBASE
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app); // Base de datos
+      const analytics = getAnalytics(app); // Analytics
+      const scoresCol = collection(db, "puntajes_ar"); // Nombre de la colección
+
+      // UI Utils
+      const loading = document.getElementById('loading');
+      const scene = document.querySelector('a-scene');
+      
+      // Quitar pantalla de carga cuando A-Frame esté listo
+      scene.addEventListener('loaded', () => loading.classList.add('hidden'));
+
+      // ---------------------------------------------------------
+      // LÓGICA DEL JUEGO
+      // ---------------------------------------------------------
+      let score = 0;
+      let timeLeft = 30;
+      let gameActive = false;
+      let moveInterval, timerInterval;
+
+      const ghost = document.getElementById('ghost');
+      const startScreen = document.getElementById('start-screen');
+      const startBtn = document.getElementById('start-btn');
+      const timeDisplay = document.getElementById('time-display');
+      const scoreDisplay = document.getElementById('score-display');
+      const gameOverScreen = document.getElementById('game-over');
+      const endMsg = document.getElementById('end-msg');
+      const target = document.getElementById('target');
+      
+      const saveForm = document.getElementById('save-form');
+      const saveBtn = document.getElementById('save-btn');
+      const playerNameInput = document.getElementById('player-name');
+      const leaderboardSection = document.getElementById('leaderboard-section');
+      const leaderboardList = document.getElementById('leaderboard-list');
+
+      // Detectar imagen target
+      target.addEventListener("targetFound", () => {
+        if(!gameActive && timeLeft === 30) startScreen.style.display = 'block';
+      });
+      target.addEventListener("targetLost", () => {
+        if(!gameActive) startScreen.style.display = 'none';
+      });
+
+      // Botón Iniciar
+      startBtn.addEventListener('click', () => {
+        gameActive = true;
+        score = 0; 
+        timeLeft = 30;
+        scoreDisplay.innerText = score;
+        timeDisplay.innerText = timeLeft;
+        startScreen.style.display = 'none';
+        ghost.setAttribute('visible', true);
+        
+        // Loop de movimiento
+        moveInterval = setInterval(moveGhost, 1000);
+        // Loop de tiempo
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            timeDisplay.innerText = timeLeft;
+            if(timeLeft <= 0) endGame();
+        }, 1000);
+      });
+
+      function moveGhost() {
+        if(!gameActive) return;
+        // Posición aleatoria
+        const x = (Math.random() - 0.5) * 1.5; 
+        const y = (Math.random() * 0.5); 
+        const z = (Math.random() - 0.5) * 1.5;
+        ghost.setAttribute('position', `${x} ${y} ${z}`);
+      }
+
+      // Click en fantasma
+      ghost.addEventListener('click', () => {
+        if(!gameActive) return;
+        score++;
+        scoreDisplay.innerText = score;
+        
+        // Feedback visual
+        const cone = ghost.querySelector('a-cone');
+        cone.setAttribute('color', 'red');
+        setTimeout(() => cone.setAttribute('color', 'white'), 200);
+        
+        moveGhost();
+        // Aumentar dificultad (más rápido)
+        clearInterval(moveInterval);
+        moveInterval = setInterval(moveGhost, Math.max(400, 1000 - (score * 30)));
+      });
+
+      function endGame() {
+        gameActive = false;
+        clearInterval(moveInterval);
+        clearInterval(timerInterval);
+        ghost.setAttribute('visible', false);
+        
+        gameOverScreen.style.display = 'flex';
+        endMsg.innerText = `Atrapaste ${score} fantasmas`;
+        // Mostrar form de guardar, ocultar leaderboard anterior
+        saveForm.classList.remove('hidden');
+        leaderboardSection.classList.add('hidden');
+      }
+
+      // ---------------------------------------------------------
+      // GUARDAR Y LEER DATOS
+      // ---------------------------------------------------------
+      
+      saveBtn.addEventListener('click', async () => {
+        const name = playerNameInput.value || "Anónimo";
+        
+        saveBtn.innerText = "Guardando...";
+        saveBtn.disabled = true;
+
+        try {
+            // Guardar en Firestore
+            await addDoc(scoresCol, {
+                name: name,
+                score: score,
+                timestamp: new Date() // Para saber cuándo se jugó
+            });
+
+            // Actualizar UI
+            saveForm.classList.add('hidden');
+            leaderboardSection.classList.remove('hidden');
+            
+            // Cargar tabla actualizada
+            loadLeaderboard();
+            saveBtn.innerText = "GUARDAR PUNTAJE";
+            saveBtn.disabled = false;
+
+        } catch (e) {
+            console.error("Error al guardar: ", e);
+            alert("Error al guardar. Revisa la consola o los permisos de Firebase.");
+            saveBtn.innerText = "Reintentar";
+            saveBtn.disabled = false;
+        }
+      });
+
+      async function loadLeaderboard() {
+        leaderboardList.innerHTML = "Cargando...";
+        
+        // Obtener Top 5 mejores puntajes
+        const q = query(scoresCol, orderBy("score", "desc"), limit(5));
+        
+        try {
+          const querySnapshot = await getDocs(q);
+          leaderboardList.innerHTML = ""; 
+          
+          if(querySnapshot.empty) {
+             leaderboardList.innerHTML = "<li>Aún no hay puntajes.</li>";
+          }
+
+          querySnapshot.forEach((doc) => {
+              const data = doc.data();
+              const li = document.createElement("li");
+              li.innerHTML = `<strong>${data.name}</strong> <span>${data.score} pts</span>`;
+              leaderboardList.appendChild(li);
+          });
+        } catch(e) {
+          console.error("Error leyendo leaderboard:", e);
+          leaderboardList.innerHTML = "<li>Error cargando datos.</li>";
+        }
+      }
+
+    </script>
+  </body>
+</html>
